@@ -1,0 +1,44 @@
+services:
+  - type: keyvalue
+    name: mellow-social-chat-redis
+    plan: free
+    ipAllowList: []
+
+  - type: web
+    name: mellow-social-chat
+    runtime: node
+    plan: free
+    buildCommand: "npm install --global pnpm@12.16.1 && pnpm install --frozen-lockfile && pnpm --filter @chat/shared build && pnpm --filter @chat/web build && pnpm --filter @chat/api build"
+    startCommand: pnpm --filter @chat/api start
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_VERSION
+        value: "24.14.0"
+      - key: NODE_ENV
+        value: production
+      - key: WEB_ORIGIN
+        fromService:
+          name: mellow-social-chat
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: MONGODB_URI
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          name: mellow-social-chat-redis
+          type: keyvalue
+          property: connectionString
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: LOG_LEVEL
+        value: info
