@@ -50,6 +50,7 @@ type Contact = {
   id: string;
   conversationId: string;
   name: string;
+  username: string;
   initials: string;
   color: string;
   online: boolean;
@@ -95,6 +96,7 @@ function Icon({ name }: { name: string }) {
     plus: <><path d="M12 5v14M5 12h14" /></>,
     video: <><rect x="3" y="5" width="13" height="14" rx="2" /><path d="m16 10 5-3v10l-5-3" /></>,
     back: <><path d="m15 18-6-6 6-6" /><path d="M9 12h12" /></>,
+    sidebar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16m7-11-3 3 3 3" /></>,
     send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
     more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
     close: <><path d="m18 6-12 12M6 6l12 12" /></>,
@@ -211,6 +213,7 @@ function VoiceDraftControls({
 
 function contactFor(conversation: ApiConversation, preview = "Start a conversation"): Contact {
   const name = conversation.partner?.displayName ?? "Unknown member";
+  const username = conversation.partner?.username ?? "unknown";
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -229,6 +232,7 @@ function contactFor(conversation: ApiConversation, preview = "Start a conversati
     id: conversation.partner?.id ?? conversation.id,
     conversationId: conversation.id,
     name,
+    username,
     initials: initials || "?",
     color: avatarColors[colorIndex] ?? "lilac",
     online: false,
@@ -321,10 +325,12 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [page, setPage] = useState<Page>("chats");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [conversations, setConversations] = useState<ApiConversation[]>([]);
   const [messages, setMessages] = useState<Record<string, ApiMessage[]>>({});
   const [publicMessages, setPublicMessages] = useState<ApiPublicMessage[]>([]);
   const [onlineUsers, setOnlineUsers] = useState<ApiPublicProfile[]>([]);
+  const [onlineUsersOpen, setOnlineUsersOpen] = useState(false);
   const [communityDraft, setCommunityDraft] = useState("");
   const [communitySending, setCommunitySending] = useState(false);
   const [voiceSending, setVoiceSending] = useState(false);
@@ -652,7 +658,7 @@ export default function App() {
     ? statuses.filter((status) => status.author.id === selectedProfile.id)
     : [];
   const visibleContacts = contacts.filter((contact) =>
-    `${contact.name} ${contact.preview}`.toLowerCase().includes(search.toLowerCase())
+    `${contact.name} ${contact.username} ${contact.preview}`.toLowerCase().includes(search.toLowerCase())
   );
 
   async function refreshCurrentUser(messageWasSent = false) {
@@ -706,12 +712,17 @@ export default function App() {
     setConversations((current) =>
       current.map((conversation) =>
         conversation.partner?.id === profile.id
-          ? { ...conversation, partner: { ...conversation.partner, displayName: profile.displayName } }
+          ? {
+              ...conversation,
+              partner: { ...conversation.partner, username: profile.username, displayName: profile.displayName }
+            }
           : conversation
       )
     );
     setIncomingCall((current) =>
-      current?.from.id === profile.id ? { ...current, from: { ...current.from, displayName: profile.displayName } } : current
+      current?.from.id === profile.id
+        ? { ...current, from: { ...current.from, username: profile.username, displayName: profile.displayName } }
+        : current
     );
     setCall((current) => {
       if (current?.contact.id !== profile.id) return current;
@@ -721,7 +732,10 @@ export default function App() {
         .slice(0, 2)
         .map((part) => part[0]?.toUpperCase() ?? "")
         .join("");
-      return { ...current, contact: { ...current.contact, name: profile.displayName, initials: initials || "?" } };
+      return {
+        ...current,
+        contact: { ...current.contact, name: profile.displayName, username: profile.username, initials: initials || "?" }
+      };
     });
   }
 
@@ -1290,41 +1304,52 @@ export default function App() {
   }
 
   return (
-    <main className={`app-shell${darkMode ? " theme-dark" : ""}`}>
-      <aside className="sidebar">
-        <a className="brand" href="#chats" aria-label="Mellow home" onClick={(event) => { event.preventDefault(); setPage("chats"); }}>
-          <span className="brand-mark"><Icon name="chat" /></span>
-          <span>mellow<span className="brand-period">.</span></span>
-        </a>
-        <nav className="side-nav" aria-label="Main navigation">
-          <p className="nav-caption">WORKSPACE</p>
-          {navItems.map((item) => (
-            <button
-              className={`nav-item${page === item.id ? " nav-item-active" : ""}`}
-              key={item.id}
-              onClick={() => setPage(item.id)}
-              aria-label={item.label}
-              aria-current={page === item.id ? "page" : undefined}
-            >
-              <Icon name={item.icon} />
-              <span>{item.label}</span>
-              {item.id === "chats" && conversations.length > 0 && <span className="nav-count">{conversations.length}</span>}
+    <main className={`app-shell${darkMode ? " theme-dark" : ""}${sidebarOpen ? "" : " app-shell-sidebar-collapsed"}`}>
+      {sidebarOpen ? (
+        <aside className="sidebar">
+          <div className="sidebar-header">
+            <a className="brand" href="#chats" aria-label="Mellow home" onClick={(event) => { event.preventDefault(); setPage("chats"); }}>
+              <span className="brand-mark"><Icon name="chat" /></span>
+              <span>mellow<span className="brand-period">.</span></span>
+            </a>
+            <button className="sidebar-toggle" type="button" aria-label="Hide sidebar" title="Hide sidebar" onClick={() => setSidebarOpen(false)}>
+              <Icon name="sidebar" />
             </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="demo-notice"><span className="demo-dot" /> Connected account</div>
-          <button className="profile-button" onClick={() => setPage("settings")}>
-            {user.avatarUrl ? (
-              <img className="avatar avatar-rose" src={user.avatarUrl} alt="" />
-            ) : (
-              <span className="avatar avatar-rose">{user.displayName.slice(0, 2).toUpperCase()}</span>
-            )}
-            <span className="profile-copy"><strong>{user.displayName}</strong><small>Personal space</small></span>
-            <Icon name="more" />
-          </button>
-        </div>
-      </aside>
+          </div>
+          <nav className="side-nav" aria-label="Main navigation">
+            <p className="nav-caption">WORKSPACE</p>
+            {navItems.map((item) => (
+              <button
+                className={`nav-item${page === item.id ? " nav-item-active" : ""}`}
+                key={item.id}
+                onClick={() => setPage(item.id)}
+                aria-label={item.label}
+                aria-current={page === item.id ? "page" : undefined}
+              >
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+                {item.id === "chats" && conversations.length > 0 && <span className="nav-count">{conversations.length}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="sidebar-bottom">
+            <div className="demo-notice"><span className="demo-dot" /> Connected account</div>
+            <button className="profile-button" onClick={() => setPage("settings")}>
+              {user.avatarUrl ? (
+                <img className="avatar avatar-rose" src={user.avatarUrl} alt="" />
+              ) : (
+                <span className="avatar avatar-rose">{user.displayName.slice(0, 2).toUpperCase()}</span>
+              )}
+              <span className="profile-copy"><strong>{user.displayName}</strong><small>@{user.username}</small></span>
+              <Icon name="more" />
+            </button>
+          </div>
+        </aside>
+      ) : (
+        <button className="sidebar-reopen" type="button" aria-label="Show sidebar" title="Show sidebar" onClick={() => setSidebarOpen(true)}>
+          <Icon name="sidebar" />
+        </button>
+      )}
 
       <section className="workspace">
         {page === "chats" && (
@@ -1351,7 +1376,13 @@ export default function App() {
                   >
                     <Avatar contact={contact} />
                     <span className="conversation-copy">
-                      <span className="conversation-top"><strong>{contact.name}</strong><time>{contact.time}</time></span>
+                      <span className="conversation-top">
+                        <span className="conversation-title">
+                          <strong>{contact.name}</strong>
+                          <span className="conversation-username">@{contact.username}</span>
+                        </span>
+                        <time>{contact.time}</time>
+                      </span>
                       <span className="conversation-bottom"><span>{contact.preview}</span></span>
                     </span>
                   </button>
@@ -1365,7 +1396,10 @@ export default function App() {
                   <header className="chat-header">
                     <button className="mobile-back icon-button" aria-label="Back to conversations" onClick={() => setSelectedId("")}><Icon name="back" /></button>
                     <Avatar contact={selectedContact} />
-                    <div className="chat-person"><strong>{selectedContact.name}</strong><span>Private conversation</span></div>
+                    <div className="chat-person">
+                      <strong>{selectedContact.name}</strong>
+                      <span className="chat-person-username">@{selectedContact.username}</span>
+                    </div>
                     <div className="chat-actions">
                       <button className="icon-button" aria-label={`Start voice call with ${selectedContact.name}`} title="Voice call" onClick={() => startCall(selectedContact, "voice")}><Icon name="phone" /></button>
                       <button className="icon-button" aria-label={`Start video call with ${selectedContact.name}`} title="Video call" onClick={() => startCall(selectedContact, "video")}><Icon name="video" /></button>
@@ -1447,39 +1481,79 @@ export default function App() {
 
         {page === "community" && (
           <section className="page-panel">
-            <PageHeading eyebrow="OPEN CONVERSATION" title="Public chat" />
+            <PageHeading
+              eyebrow="OPEN CONVERSATION"
+              title="Public chat"
+              action={(
+                <button
+                  className="icon-button community-online-button"
+                  type="button"
+                  aria-label={`Show online users (${onlineUsers.length})`}
+                  aria-expanded={onlineUsersOpen}
+                  aria-controls="online-users-drawer"
+                  title="Online users"
+                  onClick={() => setOnlineUsersOpen((open) => !open)}
+                >
+                  <Icon name="users" />
+                  <span>{onlineUsers.length}</span>
+                </button>
+              )}
+            />
             <div className="community-content">
               <p className="community-guidance">Messages here are visible to signed-in members. Keep personal information private.</p>
-              <section className="community-presence" aria-label="Online users">
-                <div className="community-presence-heading">
-                  <span><i aria-hidden="true" /> Online now</span>
-                  <strong>{onlineUsers.length}</strong>
+              {onlineUsersOpen && (
+                <div
+                  className="online-users-backdrop"
+                  onMouseDown={(event) => {
+                    if (event.target === event.currentTarget) setOnlineUsersOpen(false);
+                  }}
+                >
+                  <aside
+                    className="online-users-drawer"
+                    id="online-users-drawer"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="online-users-title"
+                  >
+                    <header className="online-users-drawer-header">
+                      <div>
+                        <p className="eyebrow">PUBLIC CHAT</p>
+                        <h2 id="online-users-title">Online now <span>{onlineUsers.length}</span></h2>
+                      </div>
+                      <button className="icon-button" type="button" aria-label="Close online users" onClick={() => setOnlineUsersOpen(false)}>
+                        <Icon name="close" />
+                      </button>
+                    </header>
+                    <div className="online-users-list">
+                      {onlineUsers.length === 0 && <p className="community-presence-empty">No one is online right now.</p>}
+                      {onlineUsers.map((profile) => (
+                        <button
+                          className="community-online-user"
+                          key={profile.id}
+                          onClick={() => {
+                            setOnlineUsersOpen(false);
+                            setSelectedProfile(profile);
+                          }}
+                          title={`View ${profile.displayName}'s profile`}
+                        >
+                          <span className="community-online-avatar">
+                            {profile.avatarUrl ? (
+                              <img src={profile.avatarUrl} alt="" />
+                            ) : (
+                              profile.displayName.slice(0, 2).toUpperCase()
+                            )}
+                            <i aria-hidden="true" />
+                          </span>
+                          <span className="community-online-label">
+                            <strong>{profile.displayName}</strong>
+                            <small>@{profile.username}</small>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </aside>
                 </div>
-                <div className="community-presence-list">
-                  {onlineUsers.length === 0 && <p className="community-presence-empty">No one is online right now.</p>}
-                  {onlineUsers.map((profile) => (
-                    <button
-                      className="community-online-user"
-                      key={profile.id}
-                      onClick={() => setSelectedProfile(profile)}
-                      title={`View ${profile.displayName}'s profile`}
-                    >
-                      <span className="community-online-avatar">
-                        {profile.avatarUrl ? (
-                          <img src={profile.avatarUrl} alt="" />
-                        ) : (
-                          profile.displayName.slice(0, 2).toUpperCase()
-                        )}
-                        <i aria-hidden="true" />
-                      </span>
-                      <span className="community-online-label">
-                        <strong>{profile.displayName}</strong>
-                        <small>@{profile.username}</small>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
+              )}
               <div className="community-message-list" aria-live="polite">
                 {publicMessages.length === 0 && <p className="empty-note">Be the first to say hello.</p>}
                 {publicMessages.map((message) => {

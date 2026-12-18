@@ -1142,7 +1142,7 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
     const partnerIds = conversations
       .flatMap((conversation) => conversation.members.map(String))
       .filter((memberId) => memberId !== request.auth?.userId);
-    const partners = await UserModel.find({ _id: { $in: partnerIds } }).select("displayName").lean();
+    const partners = await UserModel.find({ _id: { $in: partnerIds } }).select("username displayName").lean();
     const partnerById = new Map(partners.map((partner) => [String(partner._id), partner]));
     response.json({
       success: true,
@@ -1152,7 +1152,13 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
         return {
           id: String(conversation._id),
           updatedAt: conversation.updatedAt.toISOString(),
-          partner: partnerId && partner ? { id: partnerId, displayName: partner.displayName } : null
+          partner: partnerId && partner
+            ? {
+                id: partnerId,
+                username: partner.username ?? `member-${partnerId.slice(-8)}`,
+                displayName: partner.displayName
+              }
+            : null
         };
       })
     });
@@ -1184,8 +1190,8 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
         ? UserModel.findById(parsed.data.userId)
         : UserModel.findOne({ email: parsed.data.email });
       const [partner, creator] = await Promise.all([
-        partnerQuery.select("displayName"),
-        UserModel.findById(request.auth.userId).select("displayName").lean()
+        partnerQuery.select("username displayName"),
+        UserModel.findById(request.auth.userId).select("username displayName").lean()
       ]);
       if (!partner) {
         response.status(404).json({
@@ -1234,7 +1240,11 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
       const data = {
         id: String(conversation._id),
         updatedAt: conversation.updatedAt.toISOString(),
-        partner: { id: String(partner._id), displayName: partner.displayName }
+        partner: {
+          id: String(partner._id),
+          username: partner.username ?? `member-${String(partner._id).slice(-8)}`,
+          displayName: partner.displayName
+        }
       };
       if (created) {
         await redisClient.publish(
@@ -1244,7 +1254,11 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
             data: {
               id: data.id,
               updatedAt: data.updatedAt,
-              partner: { id: request.auth.userId, displayName: creator.displayName }
+              partner: {
+                id: request.auth.userId,
+                username: creator.username ?? `member-${request.auth.userId.slice(-8)}`,
+                displayName: creator.displayName
+              }
             }
           })
         );
@@ -1617,7 +1631,7 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
         return;
       }
       const recipientId = conversation.members.map(String).find((memberId) => memberId !== request.auth?.userId);
-      const inviter = await UserModel.findById(request.auth.userId).select("displayName").lean();
+      const inviter = await UserModel.findById(request.auth.userId).select("username displayName").lean();
       if (!recipientId || !inviter) {
         response.status(404).json({
           success: false,
@@ -1632,7 +1646,11 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
           data: {
             conversationId: parsed.data.conversationId,
             kind: parsed.data.kind,
-            from: { id: request.auth.userId, displayName: inviter.displayName }
+            from: {
+              id: request.auth.userId,
+              username: inviter.username ?? `member-${request.auth.userId.slice(-8)}`,
+              displayName: inviter.displayName
+            }
           }
         })
       );

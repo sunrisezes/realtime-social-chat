@@ -27,7 +27,7 @@ export const authDataSchema = z.object({
 export const conversationSchema = z.object({
   id: z.string(),
   updatedAt: z.string(),
-  partner: z.object({ id: z.string(), displayName: z.string() }).nullable()
+  partner: z.object({ id: z.string(), username: z.string(), displayName: z.string() }).nullable()
 });
 
 export const messageSchema = z.object({
@@ -65,14 +65,14 @@ export const realtimeEventSchema = z.discriminatedUnion("type", [
   publicStatusEventSchema,
   presenceEventSchema,
   z.object({ type: z.literal("conversation"), data: conversationSchema.extend({
-    partner: z.object({ id: z.string(), displayName: z.string() })
+    partner: z.object({ id: z.string(), username: z.string(), displayName: z.string() })
   }) }),
   z.object({
     type: z.literal("call_invite"),
     data: z.object({
       conversationId: z.string(),
       kind: z.enum(["voice", "video"]),
-      from: z.object({ id: z.string(), displayName: z.string() })
+      from: z.object({ id: z.string(), username: z.string(), displayName: z.string() })
     })
   })
 ]);
