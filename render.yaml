@@ -10,7 +10,7 @@ services:
     plan: free
     buildCommand: "npm install --global pnpm@12.16.1 && pnpm install --frozen-lockfile && pnpm --filter @chat/shared build && pnpm --filter @chat/web build && pnpm --filter @chat/api build"
     startCommand: pnpm --filter @chat/api start
-    healthCheckPath: /health/ready
+    healthCheckPath: /health/live
     envVars:
       - key: NODE_VERSION
         value: "24.14.0"
