@@ -2060,6 +2060,8 @@ h1 {
 }
 
 .community-message {
+  align-self: flex-start;
+  width: fit-content;
   max-width: min(760px, 94%);
   padding: 13px 15px;
   border: 1px solid var(--line);

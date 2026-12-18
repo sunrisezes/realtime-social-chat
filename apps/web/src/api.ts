@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   mediaSignatureResponseSchema,
   publicMessageSchema,
+  publicProfileEventSchema,
   publicProfileSchema,
   presenceEventSchema,
   publicStatusEventSchema,
@@ -60,6 +61,7 @@ export const callTokenSchema = z.object({
 export const realtimeEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("message"), data: messageSchema }),
   z.object({ type: z.literal("public_message"), data: publicMessageSchema }),
+  publicProfileEventSchema,
   publicStatusEventSchema,
   presenceEventSchema,
   z.object({ type: z.literal("conversation"), data: conversationSchema.extend({

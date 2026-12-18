@@ -16,8 +16,9 @@ import {
   mediaSignatureResponseSchema,
   publicMessageEventSchema,
   publicMessageListSchema,
-  publicProfileListSchema,
   publicMessageSchema,
+  publicProfileEventSchema,
+  publicProfileListSchema,
   presenceEventSchema,
   publicStatusEventSchema,
   publicStatusListSchema,
@@ -243,6 +244,15 @@ async function areUsersBlocked(firstUserId: string, secondUserId: string) {
 export function createApp({ config, getServiceStatus, redisClient }: AppDependencies) {
   const app = express();
   const logger = createLogger(config);
+  const publishProfileUpdate = async (profile: ReturnType<typeof toPublicProfile>) => {
+    if (!redisClient?.isReady) return;
+    try {
+      const event = publicProfileEventSchema.parse({ type: "profile_updated", data: profile });
+      await redisClient.publish("events:profiles", JSON.stringify(event));
+    } catch (error) {
+      logger.error({ err: error, profileId: profile.id }, "Profile was updated but realtime delivery failed");
+    }
+  };
   const allowedOrigins = new Set([config.WEB_ORIGIN]);
   if (config.NODE_ENV !== "production" && config.WEB_ORIGIN === "http://localhost:5173") {
     allowedOrigins.add("http://127.0.0.1:5173");
@@ -629,7 +639,9 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
         });
         return;
       }
-      response.json({ success: true, data: toPublicProfile(user) });
+      const profile = toPublicProfile(user);
+      await publishProfileUpdate(profile);
+      response.json({ success: true, data: profile });
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
       response.status(409).json({
@@ -685,7 +697,9 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
       });
       return;
     }
-    response.json({ success: true, data: toPublicProfile(user) });
+    const profile = toPublicProfile(user);
+    await publishProfileUpdate(profile);
+    response.json({ success: true, data: profile });
   });
 
   app.get("/api/v1/statuses", requireSession, async (request, response) => {
@@ -1446,6 +1460,7 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
     const userId = request.auth.userId;
     const userChannel = `events:user:${userId}`;
     const publicChannel = "events:public-chat";
+    const profileChannel = "events:profiles";
     const statusChannel = "events:statuses";
     const presenceChannel = "events:presence";
     const connectionId = randomBytes(16).toString("hex");
@@ -1478,6 +1493,20 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
         response.write(`data: ${message}\n\n`);
       } catch (error) {
         logger.error({ err: error }, "Public chat event delivery failed");
+      }
+    });
+    await subscriber.subscribe(profileChannel, async (message) => {
+      if (closed) return;
+      try {
+        const parsed = publicProfileEventSchema.safeParse(JSON.parse(message));
+        if (!parsed.success) {
+          logger.warn("Ignoring malformed profile update event");
+          return;
+        }
+        if (await areUsersBlocked(userId, parsed.data.data.id)) return;
+        response.write(`data: ${message}\n\n`);
+      } catch (error) {
+        logger.error({ err: error }, "Profile update event delivery failed");
       }
     });
     await subscriber.subscribe(statusChannel, async (message) => {
@@ -1534,7 +1563,7 @@ export function createApp({ config, getServiceStatus, redisClient }: AppDependen
       clearInterval(keepAlive);
       clearInterval(presenceHeartbeat);
       void subscriber
-        .unsubscribe([userChannel, publicChannel, statusChannel, presenceChannel])
+        .unsubscribe([userChannel, publicChannel, profileChannel, statusChannel, presenceChannel])
         .then(() => subscriber.quit())
         .catch((error: unknown) => logger.error({ err: error }, "SSE subscriber cleanup failed"));
       if (presenceRegistered) {

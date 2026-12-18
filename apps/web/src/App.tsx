@@ -593,6 +593,8 @@ export default function App() {
         setPublicMessages((current) =>
           current.some((item) => item.id === message.id) ? current : [...current, message]
         );
+      } else if (parsed.data.type === "profile_updated") {
+        applyProfileUpdate(parsed.data.data);
       } else if (parsed.data.type === "public_status") {
         const status = parsed.data.data;
         setStatuses((current) =>
@@ -671,6 +673,56 @@ export default function App() {
             : "Could not refresh your profile."
       );
     }
+  }
+
+  function applyProfileUpdate(profile: ApiPublicProfile) {
+    setUser((current) =>
+      current?.id === profile.id
+        ? {
+            ...current,
+            username: profile.username,
+            displayName: profile.displayName,
+            about: profile.about,
+            avatarUrl: profile.avatarUrl,
+            badges: profile.badges
+          }
+        : current
+    );
+    setPublicMessages((current) =>
+      current.map((message) =>
+        message.senderId === profile.id
+          ? { ...message, username: profile.username, displayName: profile.displayName }
+          : message
+      )
+    );
+    setOnlineUsers((current) => current.map((item) => (item.id === profile.id ? profile : item)));
+    setPeople((current) => current.map((item) => (item.id === profile.id ? profile : item)));
+    setBlockedPeople((current) => current.map((item) => (item.id === profile.id ? profile : item)));
+    setStatuses((current) =>
+      current.map((status) => (status.author.id === profile.id ? { ...status, author: profile } : status))
+    );
+    setSelectedProfile((current) => (current?.id === profile.id ? profile : current));
+    setReportTarget((current) => (current?.id === profile.id ? profile : current));
+    setConversations((current) =>
+      current.map((conversation) =>
+        conversation.partner?.id === profile.id
+          ? { ...conversation, partner: { ...conversation.partner, displayName: profile.displayName } }
+          : conversation
+      )
+    );
+    setIncomingCall((current) =>
+      current?.from.id === profile.id ? { ...current, from: { ...current.from, displayName: profile.displayName } } : current
+    );
+    setCall((current) => {
+      if (current?.contact.id !== profile.id) return current;
+      const initials = profile.displayName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() ?? "")
+        .join("");
+      return { ...current, contact: { ...current.contact, name: profile.displayName, initials: initials || "?" } };
+    });
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -1014,17 +1066,7 @@ export default function App() {
         body: parsed.data,
         csrfToken
       });
-      setUser((current) =>
-        current
-          ? {
-              ...current,
-              username: profile.username,
-              displayName: profile.displayName,
-              about: profile.about,
-              avatarUrl: profile.avatarUrl
-            }
-          : current
-      );
+      applyProfileUpdate(profile);
       setNotice("Profile updated.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not save your profile.");
@@ -1052,13 +1094,7 @@ export default function App() {
         }),
         csrfToken
       });
-      setUser((current) =>
-        current ? { ...current, avatarUrl: profile.avatarUrl, badges: profile.badges } : current
-      );
-      setPeople((current) => current.map((item) => (item.id === profile.id ? profile : item)));
-      setStatuses((current) =>
-        current.map((item) => (item.author.id === profile.id ? { ...item, author: profile } : item))
-      );
+      applyProfileUpdate(profile);
       setNotice("Profile photo updated.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not update your profile photo.");

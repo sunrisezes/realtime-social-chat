@@ -51,6 +51,10 @@ export const publicProfileSchema = z.object({
 });
 
 export const publicProfileListSchema = z.array(publicProfileSchema);
+export const publicProfileEventSchema = z.object({
+  type: z.literal("profile_updated"),
+  data: publicProfileSchema
+});
 
 export const blockUserRequestSchema = z.object({
   userId: z.string().regex(/^[a-f\d]{24}$/i)
